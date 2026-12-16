@@ -36,7 +36,7 @@ const searching=()=>query||filter!=="all";
 // --- rendu ---
 function course(l){
   const s=S[l.id]||0;
-  return `<li><button class="st st${s}" data-id="${esc(l.id)}" aria-label="${esc(LABELS[s])}. Toucher pour changer"><span>${LABELS[s]}</span></button><a href="https://drive.google.com/file/d/${encodeURIComponent(l.id)}/view" target="_blank" rel="noopener">${esc(l.n)}</a></li>`;
+  return `<li><button class="st st${s}" data-id="${esc(l.id)}" aria-label="${esc(LABELS[s])}. Toucher pour changer"><span>${LABELS[s]}</span></button><a href="https://docs.google.com/document/d/${encodeURIComponent(l.id)}/edit?usp=drive_link&rtpof=true&sd=true" target="_blank" rel="noopener">${esc(l.n)}</a></li>`;
 }
 function list(items){const h=items.filter(x=>!x.c&&show(x)).map(course).join("");return h?`<ul>${h}</ul>`:""}
 function folder(n,lv){
