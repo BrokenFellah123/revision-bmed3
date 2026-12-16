@@ -143,5 +143,9 @@ $("doimp").addEventListener("click",()=>{
 
 render();
 
+// pas de zoom au pincement (Safari iOS ignore user-scalable=no) ; le double tap est coupé par touch-action:manipulation
+for(const ev of ["gesturestart","gesturechange","gestureend"])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+document.addEventListener("touchmove",e=>{if(e.touches.length>1||(e.scale&&e.scale!==1))e.preventDefault()},{passive:false});
+
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
 }

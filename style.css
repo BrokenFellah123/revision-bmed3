@@ -22,8 +22,8 @@
   --mono:"Plex Mono",ui-monospace,monospace;
   --safe-b:env(safe-area-inset-bottom,0px);
 }
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html{-webkit-text-size-adjust:100%;touch-action:pan-x pan-y}
 body{margin:0;background:var(--kraft);color:var(--ink);font:16px/1.45 Inter,system-ui,-apple-system,sans-serif;overflow-x:clip;
   padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);
   background-image:radial-gradient(light-dark(rgba(120,85,30,.07),rgba(0,0,0,.18)) 1px,transparent 1.5px);background-size:7px 7px}
