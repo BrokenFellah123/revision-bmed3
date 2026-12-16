@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e6cf9c" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211b14" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Révisions">
+<title>Révisions BMed3</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/special-elite.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="dossier">
+  <div class="sheet head">
+    <div class="clip" aria-hidden="true"></div>
+    <div class="row top">
+      <span class="ref">Dossier n° BMED3-S1</span>
+      <span class="cross" aria-hidden="true"></span>
+    </div>
+    <h1>Dossier de révision</h1>
+    <dl class="fields">
+      <div><dt>Service</dt><dd>BMed3 · Semestre 1</dd></div>
+      <div><dt>Blocs</dt><dd>B1 · B2 · B3 · B7</dd></div>
+    </dl>
+    <div class="vital">
+      <div class="pct"><span id="gpct">0</span><small>%</small></div>
+      <div class="vbody">
+        <div class="lbl">État général des révisions</div>
+        <div class="bar big" id="gbar"></div>
+        <div class="legend" id="glegend"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="Blocs"></nav>
+
+<div class="tools">
+  <input id="q" type="search" placeholder="Chercher un cours…" autocomplete="off" enterkeyhint="search">
+  <div class="chips" id="filt">
+    <button data-f="all" aria-pressed="true">Tous</button>
+    <button data-f="0">À faire</button>
+    <button data-f="1">Lu</button>
+    <button data-f="2">Appris</button>
+    <button data-f="3">Maîtrisé</button>
+  </div>
+</div>
+
+<main id="main"></main>
+
+<section class="sheet backup" id="backup">
+  <h2>Sauvegarde</h2>
+  <p>Ta progression est gardée sur cet appareil. Copie ce code de temps en temps : il te permet de la restaurer ou de la transférer sur un autre appareil.</p>
+  <div class="brow">
+    <button class="btn" id="copy">Copier mon code</button>
+    <button class="btn ghost" id="showimp">Restaurer un code</button>
+  </div>
+  <div id="imp" hidden>
+    <textarea id="impt" rows="3" placeholder="Colle ton code ici"></textarea>
+    <div class="brow"><button class="btn" id="doimp">Restaurer</button></div>
+  </div>
+  <p class="note" id="bnote"></p>
+</section>
+
+<div class="toast" id="toast" hidden><span id="tmsg"></span><button id="undo">Annuler</button></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
