@@ -33,41 +33,34 @@ const at=(code,...path)=>{let n=blocOf(code);for(const p of path){n=n.c.find(x=>
 const BO={};for(const x of BESTOF)BO[x.id]=x;
 
 // ---------- le plan ----------
+// Première passe mélangée : chaque jour du 16 au 31 décembre (sauf le 25), un peu de chaque bloc,
+// discipline par discipline à l'intérieur de chaque bloc.
 const II="Immunologie et immunopathologie";
-const SEG=[
-  {d:["2026-12-16",2],b:"B3",f:[[II,"Allergologie"],[II,"Hématologie"]]},
-  {d:["2026-12-18",3],b:"B3",f:[[II,"Immunodéficience, auto-inflammatoire et auto-immunité"],[II,"Immunothérapie et vaccination"],[II,"Transplantation"]]},
-  {d:["2026-12-21",3],b:"B3",f:[["Maladies infectieuses"]]},
-  {d:["2026-12-24",1],b:"B3",f:[["Immunopathologie"],["Microbiologie"],["Pharmacologie"],["Raisonnement clinique intégré"]]},
-  {d:["2026-12-26",2],b:"B2",f:[["Chirurgie viscérale"]]},
-  {d:["2026-12-28",2],b:"B2",f:[["Gastro-entérologie et hépatologie"]]},
-  {d:["2026-12-30",1],b:"B2",f:[["Néphrologie"]]},
-  {d:["2027-01-02",1],b:"B2",f:[["Pathologie"],["Urologie"]]},
-  {d:["2027-01-03",1],b:"B2",f:[["Pharmacologie"]]},
-  {d:["2027-01-04",1],b:"B2",f:[["Radiologie"],["Résolution de cas clinique"]]},
-  {d:["2027-01-05",2],b:"B1",f:[["Douleur thoracique"],["Palpitations et syncope"]]},
-  {d:["2027-01-07",3],b:"B1",f:[["Dyspnée"]]},
-  {d:["2027-01-10",3],b:"B1",f:[["Investigations"],["Toux, fièvre et hémoptysies"],["Raisonnement clinique intégré B3.1"]]}
-];
+const ORDER={
+  B3:[[II,"Allergologie"],[II,"Hématologie"],[II,"Immunodéficience, auto-inflammatoire et auto-immunité"],[II,"Immunothérapie et vaccination"],[II,"Transplantation"],["Maladies infectieuses"],["Immunopathologie"],["Microbiologie"],["Pharmacologie"],["Raisonnement clinique intégré"]],
+  B2:[["Chirurgie viscérale"],["Gastro-entérologie et hépatologie"],["Néphrologie"],["Pathologie"],["Urologie"],["Pharmacologie"],["Radiologie"],["Résolution de cas clinique"]],
+  B1:[["Douleur thoracique"],["Palpitations et syncope"],["Dyspnée"],["Investigations"],["Toux, fièvre et hémoptysies"],["Raisonnement clinique intégré B3.1"]],
+  B7:null
+};
+const SESS=["B3","B2","B1","B7"];
 const START="2026-12-16",END="2027-02-05";
-const PLAN={};                                   // date -> {news:[id], label, note, kind, bo:[id], disc:[nom]}
-for(let d=START;d<=END;d=add(d,1))PLAN[d]={news:[],labels:[],note:"",kind:"work",bo:[],extra:""};
-const lastDay={};                                // discipline -> dernier jour prévu (pour proposer son Best of)
-for(const s of SEG){
-  const ids=[],nm={};
-  for(const p of s.f){const n=at(s.b,...p);for(const l of leaves(n)){ids.push(l.id);nm[l.id]=p[p.length-1].replace(/,.*$/,"")}if(n.c)lastDay[s.b+"|"+p[0]]=add(s.d[0],s.d[1]-1)}
-  const k=s.d[1];let i=0;
-  for(let j=0;j<k;j++){const take=Math.ceil((ids.length-i)/(k-j));const day=add(s.d[0],j),part=ids.slice(i,i+take);PLAN[day].news.push(...part);PLAN[day].labels.push(`${s.b} · ${[...new Set(part.map(id=>nm[id]))].join(", ")}`);i+=take}
+const PLAN={};
+for(let d=START;d<=END;d=add(d,1))PLAN[d]={news:[],labels:[],note:"",kind:"work",bo:[]};
+const WORK=[];for(let d=START;d<="2026-12-31";d=add(d,1))if(d!=="2026-12-25")WORK.push(d);
+const DISC={};                                   // id -> nom de la discipline (pour les libellés)
+for(const code of SESS){
+  const ids=[];
+  if(ORDER[code])for(const p of ORDER[code]){const n=at(code,...p);for(const l of leaves(n)){ids.push(l.id);DISC[l.id]=p[p.length-1].replace(/,.*$/,"")}}
+  else for(const l of leaves(blocOf(code))){ids.push(l.id);DISC[l.id]="2 cours"}
+  let i=0;const k=WORK.length;
+  WORK.forEach((day,j)=>{const take=Math.ceil((ids.length-i)/(k-j));const part=ids.slice(i,i+take);i+=take;
+    if(part.length){PLAN[day].news.push(...part);PLAN[day].labels.push(code==="B7"?`B7 · ${part.length} cours`:`${code} · ${[...new Set(part.map(id=>DISC[id]))].join(", ")}`)}});
 }
-// B7 en parallèle : 2 cours par jour du 16 au 31 décembre (sauf le 25)
-{const ids=leaves(blocOf("B7")).map(l=>l.id);let i=0;
- for(let d="2026-12-16";d<="2026-12-31";d=add(d,1)){if(d==="2026-12-25")continue;const two=ids.slice(i,i+2);if(two.length){PLAN[d].news.push(...two);PLAN[d].labels.push("B7 · 2 cours");i+=2}}}
 const bo=(b,re)=>BESTOF.filter(x=>x.b===b&&re.test(x.n)).map(x=>x.id);
 const NOTES={
   "2026-12-25":{kind:"off",note:"Jour off. Repos complet, c'est prévu dans le plan."},
-  "2026-12-31":{kind:"buffer",note:"Rattrapage : termine d'abord les cours en retard. Ensuite, Best of de B3 (demi-journée).",bo:bo("B3",/^Best of$/)},
-  "2027-01-01":{kind:"off",note:"Jour off. Repos complet."},
-  "2027-01-13":{kind:"buffer",note:"Rattrapage : termine les cours en retard, puis les Best of de B2.",bo:bo("B2",/^Best of$/)},
+  "2027-01-01":{kind:"off",note:"Jour off. Repos complet. Toute la première passe est faite !"},
+  "2027-01-13":{kind:"buffer",note:"Marge : termine les cours en retard ou les Best of pas encore faits. Sinon, retravaille les cours encore jaunes."},
   "2027-01-14":{kind:"conso",note:"B7 · Best of, Best of Examen et Exercices en conditions d'examen. Plus 1 h de rappels B1.",bo:bo("B7",/./)},
   "2027-01-15":{kind:"conso",note:"B7 · Suite des Best of et des exercices. Note les cours où tu bloques. Plus 1 h de rappels B1.",bo:bo("B7",/./)},
   "2027-01-16":{kind:"conso",note:"B7 · Retravaille tous les cours qui ne sont pas verts. Plus 1 h de rappels B1."},
@@ -92,8 +85,14 @@ const NOTES={
   "2027-02-04":{kind:"eve",note:"Veille d'examen B3 : relecture légère. Couche-toi tôt."},
   "2027-02-05":{kind:"exam",note:"Examen B3. Dernier ! Ensuite : vacances.",x:"B3"}
 };
+// 2 → 12 janvier : consolidation de tous les blocs, avec les Best of (hors « Examen ») répartis en alternant les blocs
+{const pool={B3:bo("B3",/^Best of$/),B2:bo("B2",/^Best of$/),B1:bo("B1",/^Best of$/)};const seq=[];
+ while(pool.B3.length||pool.B2.length||pool.B1.length)for(const c of ["B3","B2","B1"])if(pool[c].length)seq.push(pool[c].shift());
+ const days=[];for(let d="2027-01-02";d<="2027-01-12";d=add(d,1))days.push(d);
+ let i=0;days.forEach((d,j)=>{const take=Math.ceil((seq.length-i)/(days.length-j));NOTES[d]={kind:"conso",note:"Consolidation, tous blocs : d'abord les révisions dues, puis le Best of du jour, puis retravaille les cours encore jaunes ou orange.",bo:seq.slice(i,i+take)};i+=take});}
 for(const[d,v]of Object.entries(NOTES))Object.assign(PLAN[d],v,{bo:[...(PLAN[d].bo||[]),...(v.bo||[])]});
-for(const d in PLAN)if(PLAN[d].kind==="work"&&!PLAN[d].note)PLAN[d].note="Matin : nouveaux cours, avec tes questions à la fin de chacun. Après-midi : révisions dues. Fin de journée : un Best of.";
+for(const d in PLAN)if(PLAN[d].kind==="work"&&!PLAN[d].note)PLAN[d].note="Par sessions : B3 le matin, B2 en fin de matinée, B1 en début d'après-midi, puis B7 et les révisions dues. Écris tes questions à la fin de chaque cours.";
+for(const d in PLAN)if(PLAN[d].kind==="conso"&&d<"2027-01-14")PLAN[d].labels=["Consolidation · tous blocs"];
 
 // ---------- état ----------
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
@@ -181,8 +180,6 @@ function dayView(d){
   const plan=plannedUntil(add(d,-1)),okPlan=plan.filter(id=>S[id]).length;
   const ahead=Object.keys(S).filter(id=>BYID[id]).length-plan.length;
   const boL=[...p.bo];
-  // fin de journée : proposer le Best of d'une discipline finie il y a au moins 7 jours
-  if(p.kind==="work"){for(const[k,last]of Object.entries(lastDay)){if(diff(last,d)>=7){const[b,f]=k.split("|");const x=BESTOF.find(z=>z.b===b&&z.f===f&&z.n==="Best of"&&!B[z.id]);if(x&&!boL.includes(x.id)){boL.push(x.id);break}}}}
   const kindLbl={off:"Jour off",buffer:"Rattrapage",conso:"Consolidation",eve:"Veille d'examen",exam:"Examen",work:"Première passe"}[p.kind];
   const ring=(v,tot,l)=>{const r=tot?v/tot:1;return `<div class="goal"><div class="ring" style="--r:${(r*100).toFixed(1)}"><span>${v}<small>/${tot}</small></span></div><div class="gl">${l}</div></div>`};
   const nav=`<div class="daynav"><button class="dn" data-go="${add(d,-1)}" ${d<=START?"disabled":""} aria-label="Jour précédent">‹</button><div class="dt"><div class="kind k-${p.kind}">${kindLbl}${isToday?" · aujourd'hui":""}</div><h2>${fmtDay(d)}</h2></div><button class="dn" data-go="${add(d,1)}" ${d>=END?"disabled":""} aria-label="Jour suivant">›</button></div>`;
@@ -198,7 +195,13 @@ function dayView(d){
     h+=`<p class="pace ${ahead<0?"bad":"good"}">${msg} <span>${plan.length?`${okPlan}/${plan.length} cours prévus avant aujourd'hui sont commencés.`:"L'avance ou le retard s'affichera ici à partir de demain."}</span></p>`;
   }
   if(lateL.length)h+=`<details class="dsec late"${openSet.has("late")?" open":""} data-k="late"><summary><span class="t">En retard<small>${lateL.length} cours</small></span><span class="p"></span></summary><ul>${lateL.map(courseT).join("")}</ul></details>`;
-  if(news.length)h+=`<section class="dsec"><h3>Nouveaux cours <small>${doneN}/${news.length}</small></h3><p class="hint">Lis, écris tes questions, puis touche le tampon : Lu.</p><ul>${news.map(courseT).join("")}</ul></section>`;
+  if(news.length){
+    h+=`<section class="dsec"><h3>Nouveaux cours <small>${doneN}/${news.length}</small></h3><p class="hint">Lis, écris tes questions, puis touche le tampon : Lu.</p>`;
+    for(const c of SESS){const ids=news.filter(id=>BYID[id].b===c);if(!ids.length)continue;
+      const dn=ids.filter(id=>S[id]).length,disc=[...new Set(ids.map(id=>DISC[id]))].filter(x=>x!=="2 cours").join(", ");
+      h+=`<div class="sess" style="--bc:${COLORS[c]}"><h4><b>Session ${c}</b>${disc?` · ${esc(disc)}`:""}<small>${dn}/${ids.length}</small></h4><ul>${ids.map(courseT).join("")}</ul></div>`}
+    h+=`</section>`;
+  }
   if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions dues <small>${revDone}/${revTot}</small></h3><p class="hint">Réponds à tes questions, cours fermé, puis vérifie.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],p=P[id];const lbl=["1er rappel (J+1)","2e rappel (J+7)","3e rappel (J+21)","Rappel"][Math.min(p.r,3)];return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${p.n<t?" · en retard":""}</small></span><span class="rb"><button class="ko" data-rv="${esc(id)}" data-ok="0">Raté</button><button class="ok" data-rv="${esc(id)}" data-ok="1">Réussi</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}</section>`;
   if(boL.length)h+=`<section class="dsec"><h3>Best of <small>${boL.filter(id=>B[id]).length}/${boL.length}</small></h3><ul>${boL.map(boItem).join("")}</ul></section>`;
   if(p.kind==="off")h+=`<p class="empty big">Repos.</p>`;
