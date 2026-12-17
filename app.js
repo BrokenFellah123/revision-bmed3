@@ -17,7 +17,8 @@ const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parse=s=>{const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
 const add=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
 const diff=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
-const today=()=>ymd(new Date());
+const DAY_START_H=5;                                   // la journée commence à 5 h du matin, pas à minuit
+const today=()=>ymd(new Date(Date.now()-DAY_START_H*3600e3));
 const fmtDay=s=>parse(s).toLocaleDateString("fr-CH",{weekday:"long",day:"numeric",month:"long"});
 const fmtShort=s=>parse(s).toLocaleDateString("fr-CH",{weekday:"short",day:"numeric",month:"short"});
 
@@ -384,7 +385,9 @@ $("filt").addEventListener("click",e=>{
 });
 let qt;$("q").addEventListener("input",e=>{clearTimeout(qt);qt=setTimeout(()=>{query=norm(e.target.value.trim());render()},120)});
 // au retour dans l'app (le lendemain par ex.), on recalcule la journée
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){takeSnap();render()}});
+let lastDay=today();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){takeSnap();render();lastDay=today()}});
+setInterval(()=>{if(today()!==lastDay){lastDay=today();takeSnap();render()}},60000);
 
 // ---------- sauvegarde par code ----------
 const note=m=>{$("bnote").textContent=m};
@@ -413,6 +416,11 @@ if(!load(KEY+"-v13",false)){if(!FROZEN[today()]){FROZEN[today()]=readOn(today())
   for(const p of Object.values(P)){if(!p||!p.n)continue;const base=p.h||p.l;const n2=p.r===0?add(p.l,1):nextAfter(p.r,base);if(n2<p.n)p.n=n2}try{localStorage.setItem(KEY+"-v13","true")}catch(e){}}
 // cours notés sans calendrier de révision (avant la v1.1) : on leur en donne un à partir d'aujourd'hui
 for(const id of Object.keys(S))if(BYID[id]&&!P[id])P[id]={l:today(),r:S[id]>=3?2:S[id]>=2?1:0,n:S[id]>=2?nextAfter(S[id]>=3?2:1,today()):add(today(),1)};
+{const t=today();let ch=false;
+ for(const p of Object.values(P)){if(!p)continue;if(p.l>t){p.l=t;ch=true}if(p.h&&p.h>t){p.h=t;ch=true}}
+ for(const k of Object.keys(FROZEN))if(k>t){delete FROZEN[k];ch=true}
+ if(ch)storeFrozen();
+ const sn=load(KEYSNAP,null);if(sn&&sn.date>t)try{localStorage.removeItem(KEYSNAP)}catch(e){}}
 save();
 takeSnap();
 render();
