@@ -117,11 +117,24 @@ function nextAfter(r,t){
 const offSkip=n=>OFF.has(n)?add(n,1):n;
 function snap(id){hist.push({id,s:S[id]||0,p:P[id]?{...P[id]}:null,b:B[id]||null});if(hist.length>100)hist.shift()}
 function setS(id,v){if(v)S[id]=v;else delete S[id]}
-function stamp(id){                       // toucher le tampon : couleur suivante
-  snap(id);const next=((S[id]||0)+1)%4;setS(id,next);
-  if(next===0)delete P[id];
-  else if(!P[id])P[id]={l:today(),r:0,n:offSkip(add(today(),1))};
-  save();return next;
+// choisir un statut : ne touche au calendrier de révision que quand c'est voulu
+function setStatus(id,v){
+  snap(id);const t=today(),p=P[id];
+  if(v===0){setS(id,0);delete P[id]}
+  else if(!p){setS(id,v);P[id]={l:t,r:v>=3?2:v>=2?1:0,n:v>=2?nextAfter(v>=3?2:1,t):offSkip(add(t,1))}}
+  else{
+    if(p.h===t&&v<(S[id]||0)){            // baisser un cours révisé aujourd'hui = annuler cette révision
+      if(p.u){p.r=p.u.r;p.n=p.u.n;if(p.u.h)p.h=p.u.h;else delete p.h;delete p.u}
+      else{p.r=Math.max(0,p.r-1);p.n=t;delete p.h}
+    }
+    setS(id,v);
+  }
+  save();
+}
+// le cours a été lu un jour précédent (oubli de tamponner) : sa 1re révision tombe aujourd'hui
+function readYesterday(id){
+  snap(id);const t=today(),p=P[id]||(P[id]={r:0});
+  p.l=add(t,-1);p.r=0;p.n=t;delete p.h;delete p.u;setS(id,Math.max(1,S[id]||0));save();
 }
 function review(id,ok,relu){
   snap(id);const p=P[id]||(P[id]={l:today(),r:0,n:today()});const t=today();
@@ -239,7 +252,7 @@ function dayView(d){
   }
   if(isToday&&d<=GOAL)h+=goalBox(d);
   if(news.length){
-    h+=`<section class="dsec"><h3>Lectures <small>${doneN}/${news.length}</small></h3><p class="hint">${d<t?"Cours lus ce jour-là.":d>t?"Prévision : la liste se fixe le matin du jour même, selon ce que tu auras fait.":"Lis, écris tes questions, puis touche le tampon : Lu."}</p>`;
+    h+=`<section class="dsec"><h3>Lectures <small>${doneN}/${news.length}</small></h3><p class="hint">${d<t?"Cours lus ce jour-là.":d>t?"Prévision : la liste se fixe le matin du jour même, selon ce que tu auras fait.":"Lis, écris tes questions, puis touche le tampon et choisis Lu."}</p>`;
     for(const c of SESS){const ids=news.filter(id=>BYID[id].b===c);if(!ids.length)continue;
       const dn=ids.filter(id=>S[id]).length,disc=[...new Set(ids.map(id=>DISC[id]))].filter(Boolean).join(", ");
       h+=`<div class="sess" style="--bc:${COLORS[c]}"><h4><b>Session ${c}</b>${disc?` · ${esc(disc)}`:""}<small>${dn}/${ids.length}</small></h4><ul>${ids.map(courseT).join("")}</ul></div>`}
@@ -331,6 +344,35 @@ function refresh(id,btn){
 }
 const find=(k,l=DATA)=>{for(const n of l){if(!n.c)continue;if(n.k===k)return n;const r=find(k,n.c);if(r)return r}return null};
 
+// ---------- choix du statut ----------
+let pickId=null;
+function openPick(id){
+  pickId=id;const c=BYID[id],p=P[id],t=today(),cur=S[id]||0;
+  $("pickt").textContent=c.n;
+  let info=!p?"Pas encore lu.":`Lu le ${fmtShort(p.l)} · ${p.r} révision${p.r>1?"s":""} réussie${p.r>1?"s":""}`+(p.n?` · prochaine : ${p.n===t?"aujourd'hui":fmtShort(p.n)}`:"");
+  if(p&&p.h===t)info+=" · révisé aujourd'hui";
+  $("picks").textContent=info;
+  $("pickst").innerHTML=LABELS.map((l,i)=>`<button class="st st${i}${i===cur?" cur":""}" data-v="${i}"><span>${l}</span></button>`).join("");
+  let x="";
+  if(p&&p.l===t&&p.r===0)x+=`<button class="pk-a" data-act="hier">Lu hier, pas aujourd'hui<small>Il revient dans les révisions d'aujourd'hui</small></button>`;
+  if(p&&p.h===t)x+=`<button class="pk-a" data-act="unrev">Annuler la révision d'aujourd'hui<small>Il revient dans les révisions à faire</small></button>`;
+  $("pickx").innerHTML=x;
+  $("pick").hidden=false;$("sheetbg").hidden=false;
+}
+const closePick=()=>{$("pick").hidden=true;$("sheetbg").hidden=true;pickId=null;confirmZero=false};
+$("pickc").addEventListener("click",closePick);
+$("sheetbg").addEventListener("click",closePick);
+$("pick").addEventListener("click",e=>{
+  const id=pickId;if(!id)return;
+  const b=e.target.closest("[data-v]"),a=e.target.closest("[data-act]");
+  if(b){const v=+b.dataset.v;if(v===0&&P[id]&&P[id].r>0&&!confirmZero){confirmZero=true;b.querySelector("span").textContent="Sûr ? Efface l'historique";return}
+    confirmZero=false;setStatus(id,v);closePick();render();toast(`${LABELS[v]} · ${BYID[id].n}`);return}
+  if(a){if(a.dataset.act==="hier"){readYesterday(id);toast(`Lu hier · à réviser aujourd'hui : ${BYID[id].n}`)}else{unreview(id);toast(`Révision annulée · ${BYID[id].n}`)}closePick();render();return}
+});
+let confirmZero=false;
+$("pick").addEventListener("transitionend",()=>{});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("pick").hidden)closePick()});
+
 // ---------- toast ----------
 let tt;
 function toast(msg){$("tmsg").textContent=msg;$("toast").hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$("toast").hidden=true},4000)}
@@ -338,7 +380,7 @@ function toast(msg){$("tmsg").textContent=msg;$("toast").hidden=false;clearTimeo
 // ---------- événements ----------
 $("main").addEventListener("click",e=>{
   const st=e.target.closest("button.st");
-  if(st){const id=st.dataset.id,next=stamp(id);refresh(id,st);if(navigator.vibrate)navigator.vibrate(8);toast(`${LABELS[next]} · ${BYID[id].n}`);return}
+  if(st){openPick(st.dataset.id);return}
   const rv=e.target.closest("button[data-rv]");
   if(rv){const id=rv.dataset.rv,k=rv.dataset.ok;review(id,k==="1",k==="r");render();toast(k==="1"?`Réussi · ${BYID[id].n} → ${LABELS[S[id]]}`:k==="r"?`Relu avant · revient demain : ${BYID[id].n}`:`Raté · à revoir demain : ${BYID[id].n}`);return}
   const ur=e.target.closest("button[data-unrev]");
