@@ -1,5 +1,5 @@
 /* Toujours la dernière version depuis le réseau ; le cache ne sert que hors ligne. */
-const VERSION = 'revisions-bmed3-1.3.3';
+const VERSION = 'revisions-bmed3-1.3.4';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'manifest.webmanifest',
   'fonts/special-elite.woff2', 'fonts/inter-400.woff2', 'fonts/inter-500.woff2', 'fonts/inter-600.woff2', 'fonts/inter-700.woff2', 'fonts/plex-mono-500.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
