@@ -33,8 +33,9 @@ const at=(code,...path)=>{let n=blocOf(code);for(const p of path){n=n.c.find(x=>
 const BO={};for(const x of BESTOF)BO[x.id]=x;
 
 // ---------- le plan ----------
-// Première passe mélangée : chaque jour du 16 au 31 décembre (sauf le 25), un peu de chaque bloc,
-// discipline par discipline à l'intérieur de chaque bloc.
+// Première passe mélangée (B3, B2, B1, B7 chaque jour) jusqu'au 30 décembre, recalculée chaque jour
+// selon ce qui est vraiment fait. Révisions rapprochées : J+1, puis +3 jours (au plus tard le 1er janvier),
+// puis +6, puis entretien. Objectif : le 1er janvier, tout lu et révisé 2 fois.
 const II="Immunologie et immunopathologie";
 const ORDER={
   B3:[[II,"Allergologie"],[II,"Hématologie"],[II,"Immunodéficience, auto-inflammatoire et auto-immunité"],[II,"Immunothérapie et vaccination"],[II,"Transplantation"],["Maladies infectieuses"],["Immunopathologie"],["Microbiologie"],["Pharmacologie"],["Raisonnement clinique intégré"]],
@@ -43,33 +44,33 @@ const ORDER={
   B7:null
 };
 const SESS=["B3","B2","B1","B7"];
-const START="2026-12-16",END="2027-02-05";
-const PLAN={};
-for(let d=START;d<=END;d=add(d,1))PLAN[d]={news:[],labels:[],note:"",kind:"work",bo:[]};
-const WORK=[];for(let d=START;d<="2026-12-31";d=add(d,1))if(d!=="2026-12-25")WORK.push(d);
-const DISC={};                                   // id -> nom de la discipline (pour les libellés)
+const START="2026-12-16",END="2027-02-05",READ_END="2026-12-30",GOAL="2027-01-01";
+const MIN_READ=30,MIN_REV=6;                     // minutes estimées par lecture et par révision
+const OFF=new Set(["2026-12-25"]);
+const RDAYS=[];for(let d=START;d<=READ_END;d=add(d,1))if(!OFF.has(d))RDAYS.push(d);
+const ODAYS=["2027-01-02","2027-01-03","2027-01-04"];   // débordement si la première passe n'est pas finie
+const DISC={},SEQ={};
 for(const code of SESS){
   const ids=[];
   if(ORDER[code])for(const p of ORDER[code]){const n=at(code,...p);for(const l of leaves(n)){ids.push(l.id);DISC[l.id]=p[p.length-1].replace(/,.*$/,"")}}
-  else for(const l of leaves(blocOf(code))){ids.push(l.id);DISC[l.id]="2 cours"}
-  let i=0;const k=WORK.length;
-  WORK.forEach((day,j)=>{const take=Math.ceil((ids.length-i)/(k-j));const part=ids.slice(i,i+take);i+=take;
-    if(part.length){PLAN[day].news.push(...part);PLAN[day].labels.push(code==="B7"?`B7 · ${part.length} cours`:`${code} · ${[...new Set(part.map(id=>DISC[id]))].join(", ")}`)}});
+  else for(const l of leaves(blocOf(code))){ids.push(l.id);DISC[l.id]=""}
+  SEQ[code]=ids;
 }
 const bo=(b,re)=>BESTOF.filter(x=>x.b===b&&re.test(x.n)).map(x=>x.id);
 const NOTES={
   "2026-12-25":{kind:"off",note:"Jour off. Repos complet, c'est prévu dans le plan."},
-  "2027-01-01":{kind:"off",note:"Jour off. Repos complet. Toute la première passe est faite !"},
-  "2027-01-13":{kind:"buffer",note:"Marge : termine les cours en retard ou les Best of pas encore faits. Sinon, retravaille les cours encore jaunes."},
-  "2027-01-14":{kind:"conso",note:"B7 · Best of, Best of Examen et Exercices en conditions d'examen. Plus 1 h de rappels B1.",bo:bo("B7",/./)},
-  "2027-01-15":{kind:"conso",note:"B7 · Suite des Best of et des exercices. Note les cours où tu bloques. Plus 1 h de rappels B1.",bo:bo("B7",/./)},
-  "2027-01-16":{kind:"conso",note:"B7 · Retravaille tous les cours qui ne sont pas verts. Plus 1 h de rappels B1."},
-  "2027-01-17":{kind:"conso",note:"B7 · Retravaille tous les cours qui ne sont pas verts. Plus 1 h de rappels B1."},
-  "2027-01-18":{kind:"buffer",note:"Marge : finis B1 si tu as du retard, sinon refais les exercices de B7."},
+  "2026-12-31":{kind:"rev",note:"Révisions uniquement : les révisions dues, dont les 1res et 2es révisions des derniers cours lus. S'il reste des cours à lire, c'est le moment de les finir."},
+  "2027-01-01":{kind:"rev",note:"Dernier jour de l'objectif : toutes les révisions dues. Ce soir, chaque cours devrait être lu et révisé 2 fois."},
+  "2027-01-13":{kind:"buffer",note:"Marge : termine ce qui est en retard ou les Best of pas encore faits. Sinon, retravaille les cours encore jaunes ou orange."},
+  "2027-01-14":{kind:"conso",note:"B7 · Best of, Best of Examen et Exercices en conditions d'examen. Plus les révisions dues.",bo:bo("B7",/./)},
+  "2027-01-15":{kind:"conso",note:"B7 · Suite des Best of et des exercices. Note les cours où tu bloques. Plus les révisions dues.",bo:bo("B7",/./)},
+  "2027-01-16":{kind:"conso",note:"B7 · Retravaille tous les cours qui ne sont pas verts. Plus les révisions dues."},
+  "2027-01-17":{kind:"conso",note:"B7 · Retravaille tous les cours qui ne sont pas verts. Plus les révisions dues."},
+  "2027-01-18":{kind:"buffer",note:"Marge : B1 si tu as du retard, sinon refais les exercices de B7."},
   "2027-01-19":{kind:"eve",note:"Veille d'examen B7 : journée légère. Relis tes questions, couche-toi tôt."},
   "2027-01-20":{kind:"exam",note:"Examen B7. Ce soir : repos.",x:"B7"},
   "2027-01-21":{kind:"conso",note:"B1 · Best of Examen en entier, chronométré, en conditions réelles. Plus 45 min de B2.",bo:bo("B1",/Examen/)},
-  "2027-01-22":{kind:"conso",note:"B1 · Retravaille les cours où tu as raté des questions, puis les vignettes. Plus 45 min de B2.",bo:bo("B1",/^Best of$/)},
+  "2027-01-22":{kind:"conso",note:"B1 · Retravaille les cours où tu as raté des questions, puis les vignettes. Plus 45 min de B2."},
   "2027-01-23":{kind:"conso",note:"B1 · Suite des cours ratés et des cours pas encore verts. Plus 45 min de B2."},
   "2027-01-24":{kind:"eve",note:"Veille d'examen B1 : relecture légère, rien de nouveau. Couche-toi tôt."},
   "2027-01-25":{kind:"exam",note:"Examen B1. Ce soir : repos.",x:"B1"},
@@ -77,7 +78,7 @@ const NOTES={
   "2027-01-27":{kind:"conso",note:"B2 · Retravaille les cours ratés. Plus 45 min de B3."},
   "2027-01-28":{kind:"conso",note:"B2 · Cours ratés et cours pas encore verts. Plus 45 min de B3."},
   "2027-01-29":{kind:"conso",note:"B2 · Cours pas encore verts. Plus 45 min de B3."},
-  "2027-01-30":{kind:"conso",note:"B2 · Dernier tour des Best of sur les points faibles. Plus 45 min de B3.",bo:bo("B2",/^Best of$/)},
+  "2027-01-30":{kind:"conso",note:"B2 · Dernier tour sur les points faibles. Plus 45 min de B3."},
   "2027-01-31":{kind:"eve",note:"Veille d'examen B2 : relecture légère. Couche-toi tôt."},
   "2027-02-01":{kind:"exam",note:"Examen B2. Ce soir : repos.",x:"B2"},
   "2027-02-02":{kind:"conso",note:"B3 · Best of Examen (Immunologie, Immunopathologie, Maladies infectieuses, Microbio, Pharmaco), chronométré.",bo:bo("B3",/Examen/)},
@@ -90,9 +91,8 @@ const NOTES={
  while(pool.B3.length||pool.B2.length||pool.B1.length)for(const c of ["B3","B2","B1"])if(pool[c].length)seq.push(pool[c].shift());
  const days=[];for(let d="2027-01-02";d<="2027-01-12";d=add(d,1))days.push(d);
  let i=0;days.forEach((d,j)=>{const take=Math.ceil((seq.length-i)/(days.length-j));NOTES[d]={kind:"conso",note:"Consolidation, tous blocs : d'abord les révisions dues, puis le Best of du jour, puis retravaille les cours encore jaunes ou orange.",bo:seq.slice(i,i+take)};i+=take});}
-for(const[d,v]of Object.entries(NOTES))Object.assign(PLAN[d],v,{bo:[...(PLAN[d].bo||[]),...(v.bo||[])]});
-for(const d in PLAN)if(PLAN[d].kind==="work"&&!PLAN[d].note)PLAN[d].note="Par sessions : B3 le matin, B2 en fin de matinée, B1 en début d'après-midi, puis B7 et les révisions dues. Écris tes questions à la fin de chaque cours.";
-for(const d in PLAN)if(PLAN[d].kind==="conso"&&d<"2027-01-14")PLAN[d].labels=["Consolidation · tous blocs"];
+const DAY={};
+for(let d=START;d<=END;d=add(d,1))DAY[d]=Object.assign({kind:"work",note:"Par sessions : B3 le matin, B2 en fin de matinée, B1 en début d'après-midi, puis B7. Révisions dues en fin de journée. Écris tes questions à la fin de chaque cours.",bo:[]},NOTES[d]||{});
 
 // ---------- état ----------
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
@@ -107,18 +107,26 @@ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catc
 const T=()=>{const t=today();return t<START?START:t>END?END:t};
 
 // ---------- logique des statuts et révisions ----------
+// prochaine révision après une révision réussie (r = nombre de révisions réussies)
+function nextAfter(r,t){
+  let n;
+  if(r<=1){n=add(t,3);if(t<GOAL&&n>GOAL)n=GOAL;if(n<=t)n=add(t,1)}
+  else n=add(t,r===2?14:21);
+  return OFF.has(n)?add(n,1):n;            // jamais de révision un jour off
+}
+const offSkip=n=>OFF.has(n)?add(n,1):n;
 function snap(id){hist.push({id,s:S[id]||0,p:P[id]?{...P[id]}:null,b:B[id]||null});if(hist.length>100)hist.shift()}
 function setS(id,v){if(v)S[id]=v;else delete S[id]}
 function stamp(id){                       // toucher le tampon : couleur suivante
   snap(id);const next=((S[id]||0)+1)%4;setS(id,next);
   if(next===0)delete P[id];
-  else if(!P[id])P[id]={l:today(),r:0,n:add(today(),1)};
+  else if(!P[id])P[id]={l:today(),r:0,n:offSkip(add(today(),1))};
   save();return next;
 }
 function review(id,ok){
   snap(id);const p=P[id]||(P[id]={l:today(),r:0,n:today()});const t=today();p.h=t;
-  if(ok){p.r=Math.min(3,p.r+1);p.n=p.r===1?add(t,6):p.r===2?add(t,14):null;setS(id,Math.max(S[id]||0,p.r>=2?3:2))}
-  else{p.n=add(t,1);setS(id,Math.max(1,(S[id]||1)-1))}
+  if(ok){p.r=Math.min(6,p.r+1);p.n=nextAfter(p.r,t);setS(id,Math.max(S[id]||0,p.r>=2?3:2))}
+  else{p.n=offSkip(add(t,1));setS(id,Math.max(1,(S[id]||1)-1))}
   save();
 }
 function toggleBO(id){snap(id);if(B[id])delete B[id];else B[id]=today();save()}
@@ -130,8 +138,42 @@ function undo(){
 }
 const due=t=>Object.entries(P).filter(([id,p])=>BYID[id]&&p.n&&p.n<=t&&p.h!==t).map(([id])=>id).sort((a,b)=>P[a].n<P[b].n?-1:1);
 const reviewedOn=t=>Object.entries(P).filter(([id,p])=>BYID[id]&&p.h===t).length;
-const plannedUntil=t=>{const o=[];for(let d=START;d<=t&&d<=END;d=add(d,1))o.push(...PLAN[d].news);return o};
-const late=t=>{const o=[];for(let d=START;d<t;d=add(d,1))for(const id of PLAN[d].news)if(!S[id])o.push(id);return o};
+
+// ---------- lectures du jour : figées à la première ouverture de la journée ----------
+let FROZEN=load(KEY+"-days",{});
+const storeFrozen=()=>{try{localStorage.setItem(KEY+"-days",JSON.stringify(FROZEN))}catch(e){}};
+const readDaysFrom=d=>{const r=RDAYS.filter(x=>x>=d);return r.length?r:ODAYS.filter(x=>x>=d)};
+// répartit les cours restants de chaque bloc sur les jours restants ; renvoie la part du premier jour
+function share(rem,days){const o=[];for(const c of SESS){const k=Math.ceil(rem[c].length/days);o.push(...rem[c].slice(0,k))}return o}
+const remaining=(excl=new Set())=>{const r={};for(const c of SESS)r[c]=SEQ[c].filter(id=>!S[id]&&!excl.has(id));return r};
+const readOn=d=>Object.entries(P).filter(([id,p])=>BYID[id]&&p.l===d).map(([id])=>id);
+function listFor(d){
+  const t=today();
+  if(d<t)return FROZEN[d]?[...new Set([...FROZEN[d],...readOn(d)])]:readOn(d);
+  if(d===t){
+    if(!FROZEN[d]){const days=readDaysFrom(d);FROZEN[d]=days[0]===d?[...readOn(d),...share(remaining(),days.length)]:readOn(d);storeFrozen()}
+    return [...new Set([...FROZEN[d],...readOn(d)])];
+  }
+  return projection().reads[d]||[];
+}
+// projection des jours à venir : lectures restantes réparties + révisions prévues si tout est réussi
+let projCache=null;
+function projection(){
+  if(projCache)return projCache;
+  const t=today(),todayL=listFor(t),excl=new Set(todayL);
+  const rem=remaining(excl),reads={},revs={};
+  for(const d of [...RDAYS,...ODAYS].filter(x=>x>t)){
+    if(ODAYS.includes(d)&&!SESS.some(c=>rem[c].length))break;
+    const days=readDaysFrom(d);if(days[0]!==d)continue;
+    const part=share(rem,days.length);reads[d]=part;for(const c of SESS)rem[c]=rem[c].filter(id=>!part.includes(id));
+  }
+  const sim=(n,r)=>{for(let i=0;i<8&&n&&n<=END;i++){if(n>t)revs[n]=(revs[n]||0)+1;r++;n=nextAfter(r,n)}};
+  for(const[id,p]of Object.entries(P))if(BYID[id]&&p.n)sim(p.h===t&&p.n>t?p.n:(p.n<=t?add(t,0):p.n),p.r);
+  for(const id of todayL)if(!S[id])sim(offSkip(add(t,1)),0);
+  for(const[d,ids]of Object.entries(reads))for(const id of ids)sim(offSkip(add(d,1)),0);
+  return projCache={reads,revs};
+}
+const est=(r,v)=>{const m=r*MIN_READ+v*MIN_REV;return `${Math.floor(m/60)} h ${pad(m%60)}`};
 
 // ---------- calculs ----------
 function stats(n){const L=leaves(n),c=[0,0,0,0];let p=0;for(const l of L){const s=S[l.id]||0;c[s]++;p+=W[s]}return{c,t:L.length,p:L.length?p/L.length:0}}
@@ -172,62 +214,72 @@ function bloc(b){
 
 // ---------- vue jour ----------
 function dayView(d){
-  const p=PLAN[d],t=today(),isToday=d===T();
-  const news=p.news,doneN=news.filter(id=>S[id]).length;
+  const p=DAY[d],t=today(),isToday=d===T();
+  const news=listFor(d),doneN=news.filter(id=>S[id]).length;
   const dueL=isToday?due(t):[],revDone=isToday?reviewedOn(t):0,revTot=dueL.length+revDone;
-  const lateL=isToday?late(d):[];
-  // avance / retard : on compare à ce qui était prévu AVANT aujourd'hui (la journée en cours ne compte pas encore)
-  const plan=plannedUntil(add(d,-1)),okPlan=plan.filter(id=>S[id]).length;
-  const ahead=Object.keys(S).filter(id=>BYID[id]).length-plan.length;
-  const boL=[...p.bo];
-  const kindLbl={off:"Jour off",buffer:"Rattrapage",conso:"Consolidation",eve:"Veille d'examen",exam:"Examen",work:"Première passe"}[p.kind];
+  const projRev=!isToday&&d>t?(projection().revs[d]||0):0;
+  const boL=p.bo||[];
+  const kindLbl={off:"Jour off",buffer:"Marge",conso:"Consolidation",eve:"Veille d'examen",exam:"Examen",work:"Première passe",rev:"Révisions"}[p.kind];
   const ring=(v,tot,l)=>{const r=tot?v/tot:1;return `<div class="goal"><div class="ring" style="--r:${(r*100).toFixed(1)}"><span>${v}<small>/${tot}</small></span></div><div class="gl">${l}</div></div>`};
-  const nav=`<div class="daynav"><button class="dn" data-go="${add(d,-1)}" ${d<=START?"disabled":""} aria-label="Jour précédent">‹</button><div class="dt"><div class="kind k-${p.kind}">${kindLbl}${isToday?" · aujourd'hui":""}</div><h2>${fmtDay(d)}</h2></div><button class="dn" data-go="${add(d,1)}" ${d>=END?"disabled":""} aria-label="Jour suivant">›</button></div>`;
-  let h=`<div class="pane day">${nav}`;
-  if(!isToday&&d!==T())h+=`<button class="back" data-go="${T()}">Revenir à aujourd'hui</button>`;
+  let h=`<div class="pane day"><div class="daynav"><button class="dn" data-go="${add(d,-1)}" ${d<=START?"disabled":""} aria-label="Jour précédent">‹</button><div class="dt"><div class="kind k-${p.kind}">${kindLbl}${isToday?" · aujourd'hui":d<t?" · passé":" · prévision"}</div><h2>${fmtDay(d)}</h2></div><button class="dn" data-go="${add(d,1)}" ${d>=END?"disabled":""} aria-label="Jour suivant">›</button></div>`;
+  if(d!==T())h+=`<button class="back" data-go="${T()}">Revenir à aujourd'hui</button>`;
   h+=`<p class="dnote">${esc(p.note)}</p>`;
-  if(p.labels.length)h+=`<p class="dlbl">${p.labels.map(esc).join(" · ")}</p>`;
   if(p.kind!=="off"&&p.kind!=="exam"){
-    h+=`<div class="goals">${news.length?ring(doneN,news.length,"Nouveaux cours"):""}${isToday?ring(revDone,revTot,"Révisions"):""}${boL.length?ring(boL.filter(id=>B[id]).length,boL.length,"Best of"):""}</div>`;
+    h+=`<div class="goals">${news.length?ring(doneN,news.length,"Lectures"):""}${isToday&&revTot?ring(revDone,revTot,"Révisions"):""}${boL.length?ring(boL.filter(id=>B[id]).length,boL.length,"Best of"):""}</div>`;
+    const nr=isToday?news.length:news.length,nv=isToday?revTot:projRev;
+    if(d>=t&&(nr||nv))h+=`<p class="load">Charge ${isToday?"du jour":"prévue"} : ≈ ${est(nr,nv)} <span>${nr} lecture${nr>1?"s":""} × ${MIN_READ} min + ${nv} révision${nv>1?"s":""} × ${MIN_REV} min</span></p>`;
+    if(isToday&&nr*MIN_READ+nv*MIN_REV>660)h+=`<p class="pace bad">Plus de 11 h prévues aujourd'hui. Si ça dure 2 jours, on décale l'objectif vers le 3 janvier.</p>`;
   }
-  if(isToday){
-    const msg=!plan.length?"Premier jour du plan.":ahead>=0?(ahead===0?"Pile dans le plan.":`En avance de ${ahead} cours sur le plan.`):`En retard de ${-ahead} cours sur le plan.`;
-    h+=`<p class="pace ${ahead<0?"bad":"good"}">${msg} <span>${plan.length?`${okPlan}/${plan.length} cours prévus avant aujourd'hui sont commencés.`:"L'avance ou le retard s'affichera ici à partir de demain."}</span></p>`;
-  }
-  if(lateL.length)h+=`<details class="dsec late"${openSet.has("late")?" open":""} data-k="late"><summary><span class="t">En retard<small>${lateL.length} cours</small></span><span class="p"></span></summary><ul>${lateL.map(courseT).join("")}</ul></details>`;
+  if(isToday&&d<=GOAL)h+=goalBox(d);
   if(news.length){
-    h+=`<section class="dsec"><h3>Nouveaux cours <small>${doneN}/${news.length}</small></h3><p class="hint">Lis, écris tes questions, puis touche le tampon : Lu.</p>`;
+    h+=`<section class="dsec"><h3>Lectures <small>${doneN}/${news.length}</small></h3><p class="hint">${d<t?"Cours lus ce jour-là.":d>t?"Prévision : la liste se fixe le matin du jour même, selon ce que tu auras fait.":"Lis, écris tes questions, puis touche le tampon : Lu."}</p>`;
     for(const c of SESS){const ids=news.filter(id=>BYID[id].b===c);if(!ids.length)continue;
-      const dn=ids.filter(id=>S[id]).length,disc=[...new Set(ids.map(id=>DISC[id]))].filter(x=>x!=="2 cours").join(", ");
+      const dn=ids.filter(id=>S[id]).length,disc=[...new Set(ids.map(id=>DISC[id]))].filter(Boolean).join(", ");
       h+=`<div class="sess" style="--bc:${COLORS[c]}"><h4><b>Session ${c}</b>${disc?` · ${esc(disc)}`:""}<small>${dn}/${ids.length}</small></h4><ul>${ids.map(courseT).join("")}</ul></div>`}
     h+=`</section>`;
   }
-  if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions dues <small>${revDone}/${revTot}</small></h3><p class="hint">Réponds à tes questions, cours fermé, puis vérifie.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],p=P[id];const lbl=["1er rappel (J+1)","2e rappel (J+7)","3e rappel (J+21)","Rappel"][Math.min(p.r,3)];return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${p.n<t?" · en retard":""}</small></span><span class="rb"><button class="ko" data-rv="${esc(id)}" data-ok="0">Raté</button><button class="ok" data-rv="${esc(id)}" data-ok="1">Réussi</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}</section>`;
+  if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions <small>${revDone}/${revTot}</small></h3><p class="hint">Réponds à tes questions, cours fermé, puis vérifie. Réussi = le cours monte d'une couleur.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],q=P[id];const lbl=q.r===0?"1re révision":q.r===1?"2e révision":q.r===2?"3e révision":"Entretien";return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${q.n<t?" · en retard":""}</small></span><span class="rb"><button class="ko" data-rv="${esc(id)}" data-ok="0">Raté</button><button class="ok" data-rv="${esc(id)}" data-ok="1">Réussi</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}</section>`;
+  if(!isToday&&d>t&&projRev)h+=`<section class="dsec"><h3>Révisions <small>≈ ${projRev}</small></h3><p class="hint">Estimation si tes révisions d'ici là sont réussies.</p></section>`;
   if(boL.length)h+=`<section class="dsec"><h3>Best of <small>${boL.filter(id=>B[id]).length}/${boL.length}</small></h3><ul>${boL.map(boItem).join("")}</ul></section>`;
   if(p.kind==="off")h+=`<p class="empty big">Repos.</p>`;
   if(p.kind==="exam")h+=`<p class="empty big">Bon courage pour ${p.x} !</p>`;
   return h+`</div>`;
 }
+function goalBox(d){
+  const ids=Object.keys(BYID),tot=ids.length;
+  const lus=ids.filter(id=>S[id]).length,r1=ids.filter(id=>P[id]&&P[id].r>=1).length,r2=ids.filter(id=>P[id]&&P[id].r>=2).length;
+  const left=tot-lus,todayLeft=listFor(d).filter(id=>!S[id]).length,after=left-todayLeft,days=RDAYS.filter(x=>x>d).length;
+  const per=days?Math.ceil(after/days):after;
+  const w=v=>(v/tot*100).toFixed(1);
+  return `<div class="goalbox"><h3>Objectif 1er janvier</h3><p class="gsub">Chaque cours lu et révisé 2 fois.</p>
+  <div class="gb"><span>Lus</span><div class="bar"><i class="b1" style="width:${w(lus)}%"></i></div><b>${lus}/${tot}</b></div>
+  <div class="gb"><span>Révisés 1 fois</span><div class="bar"><i class="b2" style="width:${w(r1)}%"></i></div><b>${r1}/${tot}</b></div>
+  <div class="gb"><span>Révisés 2 fois</span><div class="bar"><i class="b3" style="width:${w(r2)}%"></i></div><b>${r2}/${tot}</b></div>
+  <p class="gsub">${!left?"Tous les cours sont lus !":`Il reste ${left} cours à lire${todayLeft?`, dont ${todayLeft} aujourd'hui`:""}.${after?(days?` Ensuite : ${after} cours en ${days} jour${days>1?"s":""}, soit ${per} par jour.`:` ${after} débordent sur le 2 au 4 janvier.`):""}`}${per>18&&days?" Rythme très élevé : parles-en pour décaler l'objectif.":""}</p></div>`;
+}
 
 // ---------- vue plan ----------
 function planView(){
-  const t=T();let h=`<div class="pane plan"><div class="phead"><h2>Le plan</h2><p>${fmtShort(START)} → ${fmtShort(END)} · touche un jour pour l'ouvrir</p></div><ol class="days">`;
+  const t=T(),pr=projection();let h=`<div class="pane plan"><div class="phead"><h2>Le plan</h2><p>Recalculé chaque jour selon ce que tu as fait · touche un jour pour l'ouvrir</p></div><ol class="days">`;
   let lastMonth="";
   for(let d=START;d<=END;d=add(d,1)){
-    const p=PLAN[d],m=parse(d).toLocaleDateString("fr-CH",{month:"long"});
+    const p=DAY[d],m=parse(d).toLocaleDateString("fr-CH",{month:"long"});
     if(m!==lastMonth){h+=`<li class="month">${m}</li>`;lastMonth=m}
-    const n=p.news.length,done=p.news.filter(id=>S[id]).length;
-    const lbl=(p.kind==="buffer"?"Rattrapage · ":"")+(p.labels.length?p.labels.join(" · "):p.note.split(/[.:]/)[0]);
-    const st=n?(done===n?"full":done?"part":d<t?"miss":""):"";
-    h+=`<li><button class="pd k-${p.kind}${d===t?" now":""} ${st}" data-go="${d}"><span class="pdd">${fmtShort(d)}</span><span class="pdl">${esc(lbl)}</span><span class="pdn">${n?`${done}/${n}`:""}</span></button></li>`;
+    const L=listFor(d),n=L.length,done=L.filter(id=>S[id]).length;
+    const v=d>t?(pr.revs[d]||0):d===t?due(t).length+reviewedOn(t):0;
+    const by=SESS.map(c=>{const k=L.filter(id=>BYID[id].b===c).length;return k?`${c} ${k}`:""}).filter(Boolean).join(" · ");
+    const lbl=by||p.note.split(/[.:]/)[0];
+    const st=d<t?(n?"full":p.kind==="work"?"miss":""):d===t&&n?(done===n?"full":done?"part":""):"";
+    const nums=d>=t&&(n||v)?`${n?`${d===t?done+"/":""}${n} lect.`:""}${n&&v?" · ":""}${v?`${v} rév.`:""}<br><em>≈ ${est(n,v)}</em>`:d<t&&n?`${n} lus`:"";
+    h+=`<li><button class="pd k-${p.kind}${d===t?" now":""} ${st}" data-go="${d}"><span class="pdd">${fmtShort(d)}</span><span class="pdl">${esc(lbl)}</span><span class="pdn">${nums}</span></button></li>`;
   }
   return h+`</ol></div>`;
 }
 
 // ---------- rendu ----------
 function renderTabs(){
-  const t=T(),p=PLAN[t];
-  const items=[{id:"jour",code:"Aujourd'hui",sub:p.news.length?`${p.news.filter(id=>S[id]).length}/${p.news.length}`:"·",col:"var(--ink)"},{id:"plan",code:"Plan",sub:`J-${Math.max(0,diff(today(),EXAMS[0].d))}`,col:"var(--mute)"},{id:"tout",code:"Tout",sub:pc(stats({c:DATA}))+" %",col:"var(--red)"}]
+  const t=T(),L=listFor(t);
+  const items=[{id:"jour",code:"Aujourd'hui",sub:L.length?`${L.filter(id=>S[id]).length}/${L.length}`:"·",col:"var(--ink)"},{id:"plan",code:"Plan",sub:`J-${Math.max(0,diff(today(),EXAMS[0].d))}`,col:"var(--mute)"},{id:"tout",code:"Tout",sub:pc(stats({c:DATA}))+" %",col:"var(--red)"}]
     .concat(DATA.map(b=>({id:b.code.toLowerCase(),code:b.code,sub:pc(stats(b))+" %",col:COLORS[b.code]})));
   $("tabs").innerHTML=items.map(x=>`<button role="tab" data-t="${x.id}" aria-selected="${x.id===tab}" style="--tc:${x.col}">${x.code}<small>${x.sub}</small></button>`).join("");
 }
@@ -241,6 +293,7 @@ function renderHead(){
   $("exams").innerHTML=EXAMS.map(e=>{const j=diff(t,e.d);return `<div class="ex${j<0?" past":""}" style="--bc:${COLORS[e.b]}"><b>${e.b}</b><span>${parse(e.d).toLocaleDateString("fr-CH",{day:"numeric",month:"short"})}</span><em>${j>0?"J-"+j:j===0?"Aujourd'hui":"Passé"}</em></div>`}).join("");
 }
 function render(){
+  projCache=null;
   const valid=["jour","plan","tout",...DATA.map(b=>b.code.toLowerCase())];
   if(!valid.includes(tab))tab="jour";
   const courseView=!["jour","plan"].includes(tab);
@@ -320,15 +373,18 @@ $("doimp").addEventListener("click",()=>{
     if(typeof o!=="object"||!o||Array.isArray(o))throw 0;
     if(o.v!==2)o={S:o,P:{},B:{}};          // ancien code : statuts seuls
     const cS={};for(const[k,x]of Object.entries(o.S||{}))if([1,2,3].includes(x))cS[k]=x;
-    const cP={};for(const[k,x]of Object.entries(o.P||{}))if(x&&typeof x==="object")cP[k]={l:String(x.l||today()),r:Math.max(0,Math.min(3,+x.r||0)),n:x.n?String(x.n):null,h:x.h?String(x.h):undefined};
+    const cP={};for(const[k,x]of Object.entries(o.P||{}))if(x&&typeof x==="object")cP[k]={l:String(x.l||today()),r:Math.max(0,Math.min(6,+x.r||0)),n:x.n?String(x.n):null,h:x.h?String(x.h):undefined};
     const cB={};for(const[k,x]of Object.entries(o.B||{}))if(BO[k])cB[k]=String(x);
     S=cS;P=cP;B=cB;save();render();$("impt").value="";$("imp").hidden=true;
     note(`Progression restaurée : ${Object.keys(S).length} cours notés.`);
   }catch(e){note("Ce code n'est pas valide.")}
 });
 
-// cours déjà notés avant la v1.1 : on leur donne un calendrier de révision à partir d'aujourd'hui
-for(const id of Object.keys(S))if(BYID[id]&&!P[id])P[id]={l:today(),r:S[id]>=3?2:S[id]>=2?1:0,n:add(today(),S[id]>=3?14:S[id]>=2?6:1)};
+// v1.3 : rapprocher les révisions déjà programmées selon le nouveau rythme
+if(!load(KEY+"-v13",false)){if(!FROZEN[today()]){FROZEN[today()]=readOn(today());storeFrozen()}  // jour de la mise à jour : on n'ajoute pas de cours en fin de journée
+  for(const p of Object.values(P)){if(!p||!p.n)continue;const base=p.h||p.l;const n2=p.r===0?add(p.l,1):nextAfter(p.r,base);if(n2<p.n)p.n=n2}try{localStorage.setItem(KEY+"-v13","true")}catch(e){}}
+// cours notés sans calendrier de révision (avant la v1.1) : on leur en donne un à partir d'aujourd'hui
+for(const id of Object.keys(S))if(BYID[id]&&!P[id])P[id]={l:today(),r:S[id]>=3?2:S[id]>=2?1:0,n:S[id]>=2?nextAfter(S[id]>=3?2:1,today()):add(today(),1)};
 save();
 render();
 

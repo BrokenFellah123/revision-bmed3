@@ -208,3 +208,15 @@ li.rev{flex-wrap:wrap}
 .sess h4 small{font:500 12px var(--mono);margin-left:8px}
 .sess .tagb{display:none}
 .sess .cw{grid-template-columns:minmax(0,1fr) auto}
+.k-rev{background:light-dark(#f6e3a8,#4a3d1c)}
+.load{margin:6px 0 0;text-align:center;font-family:var(--type);font-size:19px}
+.load span{display:block;font:500 12px var(--mono);color:var(--mute);margin-top:2px}
+.goalbox{margin:14px 0 4px;padding:12px 14px;border:2px solid var(--ink);border-radius:6px;background:light-dark(#fffaf0,#2f291f)}
+.goalbox h3{margin:0;font-family:var(--type);font-weight:400;font-size:20px}
+.gsub{margin:2px 0 8px;font-size:13px;color:var(--mute)}
+.gsub:last-child{margin:8px 0 0;color:var(--ink);font-size:14px}
+.gb{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.gb b{font:500 13px var(--mono);text-align:right}
+.gb .bar{height:9px}
+.pdn{text-align:right;line-height:1.25}
+.pdn em{font-style:normal;color:var(--mute);font-size:11px}
