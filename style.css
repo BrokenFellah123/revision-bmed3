@@ -220,3 +220,8 @@ li.rev{flex-wrap:wrap}
 .gb .bar{height:9px}
 .pdn{text-align:right;line-height:1.25}
 .pdn em{font-style:normal;color:var(--mute);font-size:11px}
+.rb{flex-wrap:wrap;justify-content:flex-end}
+.rb button{padding:6px 10px}
+.donerev{margin-top:12px;border-top:1px dashed var(--s0)}
+.donerev summary .t{font-weight:500;color:var(--mute)}
+.cn{font-size:15px;line-height:1.3}

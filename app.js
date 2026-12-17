@@ -123,11 +123,18 @@ function stamp(id){                       // toucher le tampon : couleur suivant
   else if(!P[id])P[id]={l:today(),r:0,n:offSkip(add(today(),1))};
   save();return next;
 }
-function review(id,ok){
-  snap(id);const p=P[id]||(P[id]={l:today(),r:0,n:today()});const t=today();p.h=t;
+function review(id,ok,relu){
+  snap(id);const p=P[id]||(P[id]={l:today(),r:0,n:today()});const t=today();
+  p.u={r:p.r,n:p.n,s:S[id]||0,h:p.h||null,ok:relu?"relu":ok?"ok":"ko"};p.h=t;   // de quoi annuler cette révision plus tard dans la journée
+  if(relu){p.n=offSkip(add(t,1));save();return}                                // relu avant de répondre : on ne compte rien, ça revient demain
   if(ok){p.r=Math.min(6,p.r+1);p.n=nextAfter(p.r,t);setS(id,Math.max(S[id]||0,p.r>=2?3:2))}
   else{p.n=offSkip(add(t,1));setS(id,Math.max(1,(S[id]||1)-1))}
   save();
+}
+function unreview(id){
+  const p=P[id];if(!p)return;snap(id);
+  if(!p.u){p.r=Math.max(0,p.r-1);p.n=today();setS(id,p.r>=2?3:p.r>=1?2:1);delete p.h;save();return}  // révision faite avant la v1.3.1 : on retire un cran
+  p.r=p.u.r;p.n=p.u.n;setS(id,p.u.s);if(p.u.h)p.h=p.u.h;else delete p.h;delete p.u;save();
 }
 function toggleBO(id){snap(id);if(B[id])delete B[id];else B[id]=today();save()}
 function undo(){
@@ -238,12 +245,17 @@ function dayView(d){
       h+=`<div class="sess" style="--bc:${COLORS[c]}"><h4><b>Session ${c}</b>${disc?` · ${esc(disc)}`:""}<small>${dn}/${ids.length}</small></h4><ul>${ids.map(courseT).join("")}</ul></div>`}
     h+=`</section>`;
   }
-  if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions <small>${revDone}/${revTot}</small></h3><p class="hint">Réponds à tes questions, cours fermé, puis vérifie. Réussi = le cours monte d'une couleur.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],q=P[id];const lbl=q.r===0?"1re révision":q.r===1?"2e révision":q.r===2?"3e révision":"Entretien";return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${q.n<t?" · en retard":""}</small></span><span class="rb"><button class="ko" data-rv="${esc(id)}" data-ok="0">Raté</button><button class="ok" data-rv="${esc(id)}" data-ok="1">Réussi</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}</section>`;
+  if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions <small>${revDone}/${revTot}</small></h3><p class="hint">Réponds d'abord à tes questions, <b>sans relire le cours</b>, puis vérifie. Réussi : le cours monte d'une couleur. Si tu as relu avant, touche « Relu avant » : rien n'est compté et il revient demain.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],q=P[id];const lbl=q.r===0?"1re révision":q.r===1?"2e révision":q.r===2?"3e révision":"Entretien";return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${q.n<t?" · en retard":""}</small></span><span class="rb"><button class="ko" data-rv="${esc(id)}" data-ok="r" title="Tu as relu le cours avant de répondre : rien n'est compté, il revient demain">Relu avant</button><button class="ko" data-rv="${esc(id)}" data-ok="0">Raté</button><button class="ok" data-rv="${esc(id)}" data-ok="1">Réussi</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}${doneRevH(t)}</section>`;
   if(!isToday&&d>t&&projRev)h+=`<section class="dsec"><h3>Révisions <small>≈ ${projRev}</small></h3><p class="hint">Estimation si tes révisions d'ici là sont réussies.</p></section>`;
   if(boL.length)h+=`<section class="dsec"><h3>Best of <small>${boL.filter(id=>B[id]).length}/${boL.length}</small></h3><ul>${boL.map(boItem).join("")}</ul></section>`;
   if(p.kind==="off")h+=`<p class="empty big">Repos.</p>`;
   if(p.kind==="exam")h+=`<p class="empty big">Bon courage pour ${p.x} !</p>`;
   return h+`</div>`;
+}
+function doneRevH(t){
+  const ids=Object.keys(P).filter(id=>BYID[id]&&P[id].h===t);if(!ids.length)return "";
+  const lbl={ok:"Réussi",ko:"Raté",relu:"Relu avant"};
+  return `<details class="donerev"${openSet.has("donerev")?" open":""} data-k="donerev"><summary><span class="t">Faites aujourd'hui<small>${ids.length}</small></span><span class="p"></span></summary><ul>${ids.map(id=>`<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[BYID[id].b]}">${BYID[id].b}</span><span class="cn">${esc(BYID[id].n)}</span><small class="rl">${P[id].u?lbl[P[id].u.ok]+" · ":""}${LABELS[S[id]||0]}</small></span><span class="rb"><button class="ko" data-unrev="${esc(id)}">Annuler</button></span></li>`).join("")}</ul></details>`;
 }
 function goalBox(d){
   const ids=Object.keys(BYID),tot=ids.length;
@@ -328,7 +340,9 @@ $("main").addEventListener("click",e=>{
   const st=e.target.closest("button.st");
   if(st){const id=st.dataset.id,next=stamp(id);refresh(id,st);if(navigator.vibrate)navigator.vibrate(8);toast(`${LABELS[next]} · ${BYID[id].n}`);return}
   const rv=e.target.closest("button[data-rv]");
-  if(rv){const id=rv.dataset.rv,ok=rv.dataset.ok==="1";review(id,ok);render();toast(ok?`Réussi · ${BYID[id].n} → ${LABELS[S[id]]}`:`Raté · à revoir demain : ${BYID[id].n}`);return}
+  if(rv){const id=rv.dataset.rv,k=rv.dataset.ok;review(id,k==="1",k==="r");render();toast(k==="1"?`Réussi · ${BYID[id].n} → ${LABELS[S[id]]}`:k==="r"?`Relu avant · revient demain : ${BYID[id].n}`:`Raté · à revoir demain : ${BYID[id].n}`);return}
+  const ur=e.target.closest("button[data-unrev]");
+  if(ur){const id=ur.dataset.unrev;unreview(id);render();toast(`Révision annulée · ${BYID[id].n} est de nouveau à réviser`);return}
   const b=e.target.closest("button[data-bo]");
   if(b){const id=b.dataset.bo;toggleBO(id);render();toast(`${B[id]?"Fait":"À faire"} · ${BO[id].b} ${BO[id].f!==BO[id].b?BO[id].f+" · ":""}${BO[id].n}`);return}
   const g=e.target.closest("[data-go]");
