@@ -259,6 +259,7 @@ function dayView(d){
     h+=`</section>`;
   }
   if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions <small>${revDone}/${revTot}</small></h3><p class="hint">Réponds d'abord à tes questions, <b>sans relire le cours</b>, puis vérifie. Réussi : le cours monte d'une couleur. Si tu as relu avant, touche « Relu avant » : rien n'est compté et il revient demain.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],q=P[id];const lbl=q.r===0?"1re révision":q.r===1?"2e révision":q.r===2?"3e révision":"Entretien";return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${q.n<t?" · en retard":""}</small></span><span class="rb"><button class="ko" data-rv="${esc(id)}" data-ok="r" title="Tu as relu le cours avant de répondre : rien n'est compté, il revient demain">Relu avant</button><button class="ko" data-rv="${esc(id)}" data-ok="0">Raté</button><button class="ok" data-rv="${esc(id)}" data-ok="1">Réussi</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}${doneRevH(t)}</section>`;
+  if(isToday)h+=`<button class="resetbtn" data-reset="1">Revenir au début de mes révisions du jour</button>`;
   if(!isToday&&d>t&&projRev)h+=`<section class="dsec"><h3>Révisions <small>≈ ${projRev}</small></h3><p class="hint">Estimation si tes révisions d'ici là sont réussies.</p></section>`;
   if(boL.length)h+=`<section class="dsec"><h3>Best of <small>${boL.filter(id=>B[id]).length}/${boL.length}</small></h3><ul>${boL.map(boItem).join("")}</ul></section>`;
   if(p.kind==="off")h+=`<p class="empty big">Repos.</p>`;
@@ -344,6 +345,37 @@ function refresh(id,btn){
 }
 const find=(k,l=DATA)=>{for(const n of l){if(!n.c)continue;if(n.k===k)return n;const r=find(k,n.c);if(r)return r}return null};
 
+// ---------- revenir au début des révisions du jour ----------
+// annule toutes les révisions faites aujourd'hui ; le 17 décembre seulement, remet aussi en « lu hier »
+// les cours que l'ancien tampon avait remis à zéro (lus « aujourd'hui » mais absents de la liste du jour)
+function resetPlan(){
+  const t=today(),undo=[],redate=[];
+  for(const[id,p]of Object.entries(P)){if(!BYID[id])continue;
+    if(p.h===t)undo.push(id);
+    else if(t==="2026-12-17"&&p.l===t&&p.r===0&&!(FROZEN[t]||[]).includes(id))redate.push(id);
+  }
+  return{undo,redate};
+}
+function resetApply(){
+  const t=today(),{undo,redate}=resetPlan();
+  for(const id of undo){const p=P[id];
+    if(p.u){p.r=p.u.r;p.n=p.u.n;setS(id,p.u.s);if(p.u.h)p.h=p.u.h;else delete p.h;delete p.u}
+    else{p.r=Math.max(0,p.r-1);p.n=t;setS(id,p.r>=2?3:p.r>=1?2:1);delete p.h}
+    if(p.n>t)p.n=t;
+  }
+  for(const id of redate){const p=P[id];p.l=add(t,-1);p.r=0;p.n=t;setS(id,1)}
+  hist.length=0;save();return undo.length+redate.length;
+}
+function openReset(){
+  const{undo,redate}=resetPlan();pickId="__reset";
+  $("pickt").textContent="Revenir au début de mes révisions du jour";
+  $("picks").textContent=undo.length+redate.length?"Ces cours vont revenir dans tes révisions d'aujourd'hui, comme ce matin. Le reste de ta progression ne bouge pas.":"Rien à remettre : aucune révision n'a été faite aujourd'hui.";
+  $("pickst").innerHTML="";
+  const li=ids=>ids.map(id=>`<li>${esc(BYID[id].n)}</li>`).join("");
+  $("pickx").innerHTML=(undo.length?`<p class="pk-s">Révisions annulées (${undo.length})</p><ul class="pk-l">${li(undo)}</ul>`:"")+(redate.length?`<p class="pk-s">Remis en « lu hier » (${redate.length})</p><ul class="pk-l">${li(redate)}</ul>`:"")+(undo.length+redate.length?`<button class="pk-a pk-ok" data-act="reset">Confirmer</button>`:"");
+  $("pick").hidden=false;$("sheetbg").hidden=false;
+}
+
 // ---------- choix du statut ----------
 let pickId=null;
 function openPick(id){
@@ -365,6 +397,7 @@ $("sheetbg").addEventListener("click",closePick);
 $("pick").addEventListener("click",e=>{
   const id=pickId;if(!id)return;
   const b=e.target.closest("[data-v]"),a=e.target.closest("[data-act]");
+  if(a&&a.dataset.act==="reset"){const n=resetApply();closePick();render();toast(`${n} cours remis dans les révisions du jour`);return}
   if(b){const v=+b.dataset.v;if(v===0&&P[id]&&P[id].r>0&&!confirmZero){confirmZero=true;b.querySelector("span").textContent="Sûr ? Efface l'historique";return}
     confirmZero=false;setStatus(id,v);closePick();render();toast(`${LABELS[v]} · ${BYID[id].n}`);return}
   if(a){if(a.dataset.act==="hier"){readYesterday(id);toast(`Lu hier · à réviser aujourd'hui : ${BYID[id].n}`)}else{unreview(id);toast(`Révision annulée · ${BYID[id].n}`)}closePick();render();return}
@@ -383,6 +416,7 @@ $("main").addEventListener("click",e=>{
   if(st){openPick(st.dataset.id);return}
   const rv=e.target.closest("button[data-rv]");
   if(rv){const id=rv.dataset.rv,k=rv.dataset.ok;review(id,k==="1",k==="r");render();toast(k==="1"?`Réussi · ${BYID[id].n} → ${LABELS[S[id]]}`:k==="r"?`Relu avant · revient demain : ${BYID[id].n}`:`Raté · à revoir demain : ${BYID[id].n}`);return}
+  if(e.target.closest("[data-reset]")){openReset();return}
   const ur=e.target.closest("button[data-unrev]");
   if(ur){const id=ur.dataset.unrev;unreview(id);render();toast(`Révision annulée · ${BYID[id].n} est de nouveau à réviser`);return}
   const b=e.target.closest("button[data-bo]");
