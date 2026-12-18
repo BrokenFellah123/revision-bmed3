@@ -118,18 +118,29 @@ function nextAfter(r,t){
 const offSkip=n=>OFF.has(n)?add(n,1):n;
 function snap(id){hist.push({id,s:S[id]||0,p:P[id]?{...P[id]}:null,b:B[id]||null});if(hist.length>100)hist.shift()}
 function setS(id,v){if(v)S[id]=v;else delete S[id]}
-function stamp(id){                       // toucher le tampon : couleur suivante
-  snap(id);const next=((S[id]||0)+1)%4;setS(id,next);
+// toucher le tampon : couleur suivante. C'est toi qui décides de la couleur.
+// Une fois un cours lu, le tampon tourne Lu → Appris → Maîtrisé → Lu, sans effacer son calendrier de révisions ;
+// il ne repasse à « À faire » que le jour même de la lecture (pour corriger un mauvais clic).
+function stamp(id){
+  snap(id);const t=today(),p=P[id],cur=S[id]||0;
+  let next=(cur+1)%4;
+  if(next===0&&p&&!(p.l===t&&p.r===0))next=1;
+  setS(id,next);
   if(next===0)delete P[id];
-  else if(!P[id])P[id]={l:today(),r:0,n:offSkip(add(today(),1))};
+  else if(!P[id])P[id]={l:t,r:0,n:offSkip(add(t,1))};
   save();return next;
 }
-function review(id,ok){
-  snap(id);const p=P[id]||(P[id]={l:today(),r:0,n:today()});const t=today();p.h=t;
-  if(ok){p.r=Math.min(6,p.r+1);p.n=nextAfter(p.r,t);setS(id,Math.max(S[id]||0,p.r>=2?3:2))}
-  else{p.n=offSkip(add(t,1));setS(id,Math.max(1,(S[id]||1)-1))}
+// révision faite : on la valide, la suivante est programmée. Le test est facultatif :
+// « réussi » monte la couleur d'un cran, « raté » est seulement noté, sans rien baisser.
+function review(id,test){
+  snap(id);const t=today(),p=P[id]||(P[id]={l:t,r:0,n:t});
+  p.h=t;p.r=Math.min(6,p.r+1);p.n=nextAfter(p.r,t);
+  if(test)p.t=test;else delete p.t;
+  if(test==="ok")setS(id,Math.min(3,(S[id]||1)+1));
+  else if(!S[id])setS(id,1);
   save();
 }
+const TESTSEL={};          // test choisi (facultatif) pour chaque révision avant de valider
 function toggleBO(id){snap(id);if(B[id])delete B[id];else B[id]=today();save()}
 function undo(){
   const h=hist.pop();if(!h)return null;
@@ -263,7 +274,7 @@ function dayView(d){
       h+=`<div class="sess" style="--bc:${COLORS[c]}"><h4><b>Session ${c}</b>${disc?` · ${esc(disc)}`:""}<small>${dn}/${ids.length}</small></h4><ul>${ids.map(courseT).join("")}</ul></div>`}
     h+=`</section>`;
   }
-  if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions <small>${revDone}/${revTot}</small></h3><p class="hint">Réponds à tes questions, cours fermé, puis vérifie. Réussi = le cours monte d'une couleur.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],q=P[id];const lbl=q.r===0?"1re révision":q.r===1?"2e révision":q.r===2?"3e révision":"Entretien";return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${q.n<t?" · en retard":""}</small></span><span class="rb"><button class="ko" data-rv="${esc(id)}" data-ok="0">Raté</button><button class="ok" data-rv="${esc(id)}" data-ok="1">Réussi</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}</section>`;
+  if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions <small>${revDone}/${revTot}</small></h3><p class="hint">Révise le cours, puis touche « Révision faite ». Si tu t'es testé avant, indique le résultat : un test réussi fait monter la couleur d'un cran. La couleur, tu peux aussi la changer toi-même avec le tampon.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],q=P[id];const lbl=q.r===0?"1re révision":q.r===1?"2e révision":q.r===2?"3e révision":"Entretien";return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${q.n<t?" · en retard":""}</small></span><span class="rb"><span class="tst" role="group" aria-label="Test (facultatif)"><span class="tl">Test</span><button class="tb${TESTSEL[id]==="ok"?" on":""}" data-test="ok" data-id="${esc(id)}" aria-pressed="${TESTSEL[id]==="ok"}">Réussi</button><button class="tb${TESTSEL[id]==="ko"?" on ko":""}" data-test="ko" data-id="${esc(id)}" aria-pressed="${TESTSEL[id]==="ko"}">Raté</button></span><button class="ok" data-rv="${esc(id)}">Révision faite</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}</section>`;
   if(!isToday&&d>t&&projRev)h+=`<section class="dsec"><h3>Révisions <small>≈ ${projRev}</small></h3><p class="hint">Estimation si tes révisions d'ici là sont réussies.</p></section>`;
   if(boL.length)h+=`<section class="dsec"><h3>Best of <small>${boL.filter(id=>B[id]).length}/${boL.length}</small></h3><ul>${boL.map(boItem).join("")}</ul></section>`;
   if(isToday)h+=`<button class="resetbtn" id="resetday">Annuler tout ce que j'ai fait aujourd'hui</button>`;
@@ -354,7 +365,11 @@ $("main").addEventListener("click",e=>{
   const st=e.target.closest("button.st");
   if(st){const id=st.dataset.id,next=stamp(id);refresh(id,st);if(navigator.vibrate)navigator.vibrate(8);toast(`${LABELS[next]} · ${BYID[id].n}`);return}
   const rv=e.target.closest("button[data-rv]");
-  if(rv){const id=rv.dataset.rv,ok=rv.dataset.ok==="1";review(id,ok);render();toast(ok?`Réussi · ${BYID[id].n} → ${LABELS[S[id]]}`:`Raté · à revoir demain : ${BYID[id].n}`);return}
+  const tb=e.target.closest("button[data-test]");
+  if(tb){const id=tb.dataset.id,v=tb.dataset.test;TESTSEL[id]=TESTSEL[id]===v?null:v;render();return}
+  if(rv){const id=rv.dataset.rv,test=TESTSEL[id]||null;delete TESTSEL[id];review(id,test);render();
+    const nx=P[id].n?fmtShort(P[id].n):"";
+    toast(`Révision faite${test==="ok"?" · test réussi → "+LABELS[S[id]]:test==="ko"?" · test raté":""}${nx?" · prochaine "+nx:""}`);return}
   const b=e.target.closest("button[data-bo]");
   if(b){const id=b.dataset.bo;toggleBO(id);render();toast(`${B[id]?"Fait":"À faire"} · ${BO[id].b} ${BO[id].f!==BO[id].b?BO[id].f+" · ":""}${BO[id].n}`);return}
   const rs=e.target.closest("#resetday");

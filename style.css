@@ -222,3 +222,13 @@ li.rev{flex-wrap:wrap}
 .pdn em{font-style:normal;color:var(--mute);font-size:11px}
 .resetbtn{display:block;width:100%;margin-top:18px;min-height:44px;border-radius:8px;border:1px dashed var(--s0);color:var(--mute);font-size:14px}
 .resetbtn.sure{border:2px solid var(--red);color:var(--red);font-weight:600}
+.rb{flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.tst{display:flex;align-items:center;gap:4px;padding:2px;border:1px dashed var(--s0);border-radius:10px}
+.tst .tl{font:500 11px var(--mono);color:var(--mute);padding:0 4px}
+.tb{min-height:36px;padding:4px 10px;border-radius:8px;font-size:13px;color:var(--mute)}
+.tb.on{background:color-mix(in srgb,var(--s3) 20%,transparent);color:light-dark(#157a40,#5fd690);font-weight:600}
+.tb.on.ko{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+li.rev{flex-wrap:wrap;padding:10px 2px}
+li.rev .cw{flex:1 1 100%}
+li.rev .rb{flex:1 1 100%;display:flex;gap:8px;justify-content:space-between;margin-top:6px}
+li.rev .rb .ok{flex:1 1 auto;min-height:44px}
