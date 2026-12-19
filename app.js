@@ -112,7 +112,7 @@ const T=()=>{const t=today();return t<START?START:t>END?END:t};
 function nextAfter(r,t){
   let n;
   if(r<=1){n=add(t,3);if(t<GOAL&&n>GOAL)n=GOAL;if(n<=t)n=add(t,1)}
-  else n=add(t,r===2?14:21);
+  else n=add(t,r===2?5:21);   // 3e révision 5 jours après la 2e, puis tous les 21 jours
   return OFF.has(n)?add(n,1):n;            // jamais de révision un jour off
 }
 const offSkip=n=>OFF.has(n)?add(n,1):n;
@@ -436,6 +436,8 @@ for(const id of Object.keys(S))if(BYID[id]&&!P[id])P[id]={l:today(),r:S[id]>=3?2
  for(const k of Object.keys(FROZEN))if(k>t){delete FROZEN[k];ch=true}
  if(ch)storeFrozen();
  const sn=load(KEYSNAP,null);if(sn&&sn.date>t)try{localStorage.removeItem(KEYSNAP)}catch(e){}}
+// v1.4.1 : la 3e révision passe de 14 à 5 jours après la 2e ; on rapproche celles déjà programmées
+if(!load(KEY+"-v141",false)){for(const p of Object.values(P)){if(p&&p.r===2&&p.n&&p.h){const n2=nextAfter(2,p.h);if(n2<p.n)p.n=n2}}try{localStorage.setItem(KEY+"-v141","true")}catch(e){}}
 save();
 takeSnap();
 render();
