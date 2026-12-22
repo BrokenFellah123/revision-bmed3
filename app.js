@@ -114,7 +114,7 @@ const T=()=>{const t=today();return t<START?START:t>END?END:t};
 function nextAfter(r,t){
   let n;
   if(r<=1){n=add(t,3);if(t<GOAL&&n>GOAL)n=GOAL;if(n<=t)n=add(t,1)}
-  else n=add(t,r===2?5:21);   // 3e révision 5 jours après la 2e, puis tous les 21 jours
+  else n=add(t,r===2?14:21);  // 3e révision 14 jours après la 2e (donc en janvier), puis tous les 21 jours
   return OFF.has(n)?add(n,1):n;            // jamais de révision un jour off
 }
 const offSkip=n=>OFF.has(n)?add(n,1):n;
@@ -152,6 +152,11 @@ function undo(){
 }
 const due=t=>Object.entries(P).filter(([id,p])=>BYID[id]&&p.n&&p.n<=t&&p.h!==t).map(([id])=>id).sort((a,b)=>P[a].n<P[b].n?-1:1);
 const reviewedOn=t=>Object.entries(P).filter(([id,p])=>BYID[id]&&p.h===t).length;
+// limite de révisions par jour : priorité à l'examen le plus proche, puis aux couleurs les plus faibles, puis au plus ancien
+const CAP=15;
+const EXORD=Object.fromEntries(EXAMS.map((e,i)=>[e.b,i]));
+const prio=(a,b)=>(EXORD[BYID[a].b]-EXORD[BYID[b].b])||((S[a]||1)-(S[b]||1))||(P[a].n<P[b].n?-1:P[a].n>P[b].n?1:0);
+function dueToday(t){const all=due(t).sort(prio),room=Math.max(0,CAP-reviewedOn(t));return {shown:all.slice(0,room),later:all.length-Math.min(room,all.length)}}
 
 // ---------- lectures du jour : figées à la première ouverture de la journée ----------
 let FROZEN=load(KEY+"-days",{});
@@ -185,7 +190,10 @@ function projection(){
   for(const[id,p]of Object.entries(P))if(BYID[id]&&p.n)sim(p.h===t&&p.n>t?p.n:(p.n<=t?add(t,0):p.n),p.r);
   for(const id of todayL)if(!S[id])sim(offSkip(add(t,1)),0);
   for(const[d,ids]of Object.entries(reads))for(const id of ids)sim(offSkip(add(d,1)),0);
-  return projCache={reads,revs};
+  // limite quotidienne : le surplus glisse au jour suivant
+  let carry=Math.max(0,due(t).length+reviewedOn(t)-CAP);const capped={};
+  for(const d of Object.keys(revs).sort()){const load=carry+revs[d];capped[d]=Math.min(CAP,load);carry=load-capped[d]}
+  return projCache={reads,revs:capped,rawRevs:revs};
 }
 const est=(r,v)=>{const m=r*MIN_READ+v*MIN_REV;return `${Math.floor(m/60)} h ${pad(m%60)}`};
 
@@ -208,9 +216,10 @@ function takeSnap(){
   }
   try{localStorage.setItem(KEYSNAP,JSON.stringify({date:t,S:cS,P:cP,B:cB}))}catch(e){}
 }
+function fix143(PP){for(const p of Object.values(PP)){if(p&&p.r===2&&p.n&&p.h){const n2=nextAfter(2,p.h);if(n2>p.n)p.n=n2}}}
 function restoreSnap(){
   const sn=load(KEYSNAP,null);if(!sn||sn.date!==today())return false;
-  S=sn.S;P=sn.P;B=sn.B;hist.length=0;save();return true;
+  S=sn.S;P=sn.P;B=sn.B;fix143(P);hist.length=0;save();return true;
 }
 
 // ---------- calculs ----------
@@ -254,7 +263,7 @@ function bloc(b){
 function dayView(d){
   const p=DAY[d],t=today(),isToday=d===T();
   const news=listFor(d),doneN=news.filter(id=>S[id]).length;
-  const dueL=isToday?due(t):[],revDone=isToday?reviewedOn(t):0,revTot=dueL.length+revDone;
+  const DT=isToday?dueToday(t):{shown:[],later:0},dueL=DT.shown,revDone=isToday?reviewedOn(t):0,revTot=dueL.length+revDone;
   const projRev=!isToday&&d>t?(projection().revs[d]||0):0;
   const boL=p.bo||[];
   const kindLbl={off:"Jour off",light:"Demi-journée",buffer:"Marge",conso:"Consolidation",eve:"Veille d'examen",exam:"Examen",work:"Première passe",rev:"Révisions"}[p.kind];
@@ -276,7 +285,7 @@ function dayView(d){
       h+=`<div class="sess" style="--bc:${COLORS[c]}"><h4><b>Session ${c}</b>${disc?` · ${esc(disc)}`:""}<small>${dn}/${ids.length}</small></h4><ul>${ids.map(courseT).join("")}</ul></div>`}
     h+=`</section>`;
   }
-  if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions <small>${revDone}/${revTot}</small></h3><p class="hint">Révise le cours, puis touche « Révision faite ». Si tu t'es testé avant, indique le résultat : un test réussi fait monter la couleur d'un cran. La couleur, tu peux aussi la changer toi-même avec le tampon.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],q=P[id];const lbl=q.r===0?"1re révision":q.r===1?"2e révision":q.r===2?"3e révision":"Entretien";return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${q.n<t?" · en retard":""}</small></span><span class="rb"><span class="tst" role="group" aria-label="Test (facultatif)"><span class="tl">Test</span><button class="tb${TESTSEL[id]==="ok"?" on":""}" data-test="ok" data-id="${esc(id)}" aria-pressed="${TESTSEL[id]==="ok"}">Réussi</button><button class="tb${TESTSEL[id]==="ko"?" on ko":""}" data-test="ko" data-id="${esc(id)}" aria-pressed="${TESTSEL[id]==="ko"}">Raté</button></span><button class="ok" data-rv="${esc(id)}">Révision faite</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}</section>`;
+  if(isToday&&revTot)h+=`<section class="dsec"><h3>Révisions <small>${revDone}/${revTot}</small></h3><p class="hint">${DT.later?`<b>${DT.later} révision${DT.later>1?"s":""} reportée${DT.later>1?"s":""}</b> (limite de ${CAP} par jour, B7 et B1 d'abord, puis les cours en jaune). `:""}Révise le cours de mémoire puis vérifie, 5 minutes, puis touche « Révision faite ». Si tu t'es testé avant, indique le résultat : un test réussi fait monter la couleur d'un cran. La couleur, tu peux aussi la changer toi-même avec le tampon.</p>${dueL.length?`<ul>${dueL.map(id=>{const c=BYID[id],q=P[id];const lbl=q.r===0?"1re révision":q.r===1?"2e révision":q.r===2?"3e révision":"Entretien";return `<li class="rev"><span class="cw"><span class="tagb" style="--bc:${COLORS[c.b]}">${c.b}</span>${links(id,c.n)}<small class="rl">${lbl}${q.n<t?" · en retard":""}</small></span><span class="rb"><span class="tst" role="group" aria-label="Test (facultatif)"><span class="tl">Test</span><button class="tb${TESTSEL[id]==="ok"?" on":""}" data-test="ok" data-id="${esc(id)}" aria-pressed="${TESTSEL[id]==="ok"}">Réussi</button><button class="tb${TESTSEL[id]==="ko"?" on ko":""}" data-test="ko" data-id="${esc(id)}" aria-pressed="${TESTSEL[id]==="ko"}">Raté</button></span><button class="ok" data-rv="${esc(id)}">Révision faite</button></span></li>`}).join("")}</ul>`:`<p class="empty">Toutes les révisions du jour sont faites.</p>`}</section>`;
   if(!isToday&&d>t&&projRev)h+=`<section class="dsec"><h3>Révisions <small>≈ ${projRev}</small></h3><p class="hint">Estimation si tes révisions d'ici là sont réussies.</p></section>`;
   if(boL.length)h+=`<section class="dsec"><h3>Best of <small>${boL.filter(id=>B[id]).length}/${boL.length}</small></h3><ul>${boL.map(boItem).join("")}</ul></section>`;
   if(isToday)h+=`<button class="resetbtn" id="resetday">Annuler tout ce que j'ai fait aujourd'hui</button>`;
@@ -305,7 +314,7 @@ function planView(){
     const p=DAY[d],m=parse(d).toLocaleDateString("fr-CH",{month:"long"});
     if(m!==lastMonth){h+=`<li class="month">${m}</li>`;lastMonth=m}
     const L=listFor(d),n=L.length,done=L.filter(id=>S[id]).length;
-    const v=d>t?(pr.revs[d]||0):d===t?due(t).length+reviewedOn(t):0;
+    const v=d>t?(pr.revs[d]||0):d===t?Math.min(CAP,due(t).length+reviewedOn(t)):0;
     const by=SESS.map(c=>{const k=L.filter(id=>BYID[id].b===c).length;return k?`${c} ${k}`:""}).filter(Boolean).join(" · ");
     const lbl=by||p.note.split(/[.:]/)[0];
     const st=d<t?(n?"full":p.kind==="work"?"miss":""):d===t&&n?(done===n?"full":done?"part":""):"";
@@ -438,7 +447,8 @@ for(const id of Object.keys(S))if(BYID[id]&&!P[id])P[id]={l:today(),r:S[id]>=3?2
  for(const k of Object.keys(FROZEN))if(k>t){delete FROZEN[k];ch=true}
  if(ch)storeFrozen();
  const sn=load(KEYSNAP,null);if(sn&&sn.date>t)try{localStorage.removeItem(KEYSNAP)}catch(e){}}
-// v1.4.1 : la 3e révision passe de 14 à 5 jours après la 2e ; on rapproche celles déjà programmées
+// v1.4.3 : la 3e révision repasse à 14 jours après la 2e ; on repousse celles déjà programmées à 5 jours
+if(!load(KEY+"-v143",false)){fix143(P);try{localStorage.setItem(KEY+"-v143","true");localStorage.setItem(KEY+"-v141","true")}catch(e){}}
 if(!load(KEY+"-v141",false)){for(const p of Object.values(P)){if(p&&p.r===2&&p.n&&p.h){const n2=nextAfter(2,p.h);if(n2<p.n)p.n=n2}}try{localStorage.setItem(KEY+"-v141","true")}catch(e){}}
 save();
 takeSnap();
