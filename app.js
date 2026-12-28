@@ -34,7 +34,7 @@ const at=(code,...path)=>{let n=blocOf(code);for(const p of path){n=n.c.find(x=>
 const BO={};for(const x of BESTOF)BO[x.id]=x;
 
 // ---------- le plan ----------
-// Première passe mélangée (B3, B2, B1, B7 chaque jour) jusqu'au 30 décembre, recalculée chaque jour
+// Première passe mélangée (B3, B2, B1, B7 chaque jour) jusqu'au 1er janvier (décalée après la pause du 28), recalculée chaque jour
 // selon ce qui est vraiment fait. Révisions rapprochées : J+1, puis +3 jours (au plus tard le 1er janvier),
 // puis +6, puis entretien. Objectif : le 1er janvier, tout lu et révisé 2 fois.
 const II="Immunologie et immunopathologie";
@@ -45,10 +45,10 @@ const ORDER={
   B7:null
 };
 const SESS=["B3","B2","B1","B7"];
-const START="2026-12-16",END="2027-02-05",READ_END="2026-12-30",GOAL="2027-01-01";
+const START="2026-12-16",END="2027-02-05",READ_END="2027-01-01",GOAL="2027-01-01";
 const MIN_READ=30,MIN_REV=6;                     // minutes estimées par lecture et par révision
 const OFF=new Set();                              // plus aucun jour de pause complet
-const LIGHT={"2026-12-25":0.5};                    // jours allégés : part des lectures (1 = journée normale)
+const LIGHT={"2026-12-25":0.5,"2026-12-28":0};                    // jours allégés : part des lectures (1 = journée normale)
 const WD=d=>LIGHT[d]??1;
 const RDAYS=[];for(let d=START;d<=READ_END;d=add(d,1))if(!OFF.has(d))RDAYS.push(d);
 const ODAYS=["2027-01-02","2027-01-03","2027-01-04"];   // débordement si la première passe n'est pas finie
@@ -62,8 +62,9 @@ for(const code of SESS){
 const bo=(b,re)=>BESTOF.filter(x=>x.b===b&&re.test(x.n)).map(x=>x.id);
 const NOTES={
   "2026-12-25":{kind:"light",note:"Demi-journée : environ moitié moins de cours à lire que d'habitude, plus les révisions dues. Le reste de la journée est libre."},
-  "2026-12-31":{kind:"rev",note:"Révisions uniquement : les révisions dues, dont les 1res et 2es révisions des derniers cours lus. S'il reste des cours à lire, c'est le moment de les finir."},
-  "2027-01-01":{kind:"rev",note:"Dernier jour de l'objectif : toutes les révisions dues. Ce soir, chaque cours devrait être lu et révisé 2 fois."},
+  "2026-12-28":{kind:"off",note:"Pause. Aucun cours à lire aujourd'hui : ceux qui étaient prévus sont répartis jusqu'au 1er janvier. Ce soir, quelques révisions faciles seulement si tu en as envie, sinon rien. Couche-toi avant minuit."},
+  "2026-12-31":{kind:"work",note:"Première passe : les cours du jour (mêmes sessions B3, B2, B1, B7), puis les révisions dues."},
+  "2027-01-01":{kind:"work",note:"Dernier jour de la première passe : les derniers cours, puis les révisions dues. Ce soir, chaque cours devrait être lu."},
   "2027-01-13":{kind:"buffer",note:"Marge : termine ce qui est en retard ou les Best of pas encore faits. Sinon, retravaille les cours encore jaunes ou orange."},
   "2027-01-14":{kind:"conso",note:"B7 · Best of, Best of Examen et Exercices en conditions d'examen. Plus les révisions dues.",bo:bo("B7",/./)},
   "2027-01-15":{kind:"conso",note:"B7 · Suite des Best of et des exercices. Note les cours où tu bloques. Plus les révisions dues.",bo:bo("B7",/./)},
@@ -305,7 +306,7 @@ function goalBox(d){
   const left=tot-lus,todayLeft=listFor(d).filter(id=>!S[id]).length,after=left-todayLeft,days=RDAYS.filter(x=>x>d).length;
   const per=days?Math.ceil(after/days):after;
   const w=v=>(v/tot*100).toFixed(1);
-  return `<div class="goalbox"><h3>Objectif 1er janvier</h3><p class="gsub">Chaque cours lu et révisé 2 fois.</p>
+  return `<div class="goalbox"><h3>Objectif 1er janvier</h3><p class="gsub">Chaque cours lu. Les derniers lus seront révisés 2 fois dans les premiers jours de janvier.</p>
   <div class="gb"><span>Lus</span><div class="bar"><i class="b1" style="width:${w(lus)}%"></i></div><b>${lus}/${tot}</b></div>
   <div class="gb"><span>Révisés 1 fois</span><div class="bar"><i class="b2" style="width:${w(r1)}%"></i></div><b>${r1}/${tot}</b></div>
   <div class="gb"><span>Révisés 2 fois</span><div class="bar"><i class="b3" style="width:${w(r2)}%"></i></div><b>${r2}/${tot}</b></div>
@@ -453,6 +454,8 @@ for(const id of Object.keys(S))if(BYID[id]&&!P[id])P[id]={l:today(),r:S[id]>=3?2
  for(const k of Object.keys(FROZEN))if(k>t){delete FROZEN[k];ch=true}
  if(ch)storeFrozen();
  const sn=load(KEYSNAP,null);if(sn&&sn.date>t)try{localStorage.removeItem(KEYSNAP)}catch(e){}}
+// v1.4.6 : pause du 28 décembre — on vide la liste de lectures déjà figée ce jour-là (on garde les cours déjà notés)
+if(!load(KEY+"-v146",false)){if(today()==="2026-12-28"&&FROZEN["2026-12-28"]){FROZEN["2026-12-28"]=readOn("2026-12-28");storeFrozen()}try{localStorage.setItem(KEY+"-v146","true")}catch(e){}}
 // v1.4.3 : la 3e révision repasse à 14 jours après la 2e ; on repousse celles déjà programmées à 5 jours
 if(!load(KEY+"-v143",false)){fix143(P);try{localStorage.setItem(KEY+"-v143","true");localStorage.setItem(KEY+"-v141","true")}catch(e){}}
 if(!load(KEY+"-v141",false)){for(const p of Object.values(P)){if(p&&p.r===2&&p.n&&p.h){const n2=nextAfter(2,p.h);if(n2<p.n)p.n=n2}}try{localStorage.setItem(KEY+"-v141","true")}catch(e){}}
